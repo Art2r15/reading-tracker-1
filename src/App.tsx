@@ -1,6 +1,31 @@
 import { useState, useEffect } from "react";
 
-const BOOKS = [
+type Lang = "EN" | "ES";
+
+interface Book {
+  id: number;
+  title: string;
+  author: string;
+  lang: Lang;
+  pages: number;
+  note?: string;
+}
+
+interface Section {
+  block: string;
+  books: Book[];
+}
+
+type StatusKey = "pending" | "reading" | "done";
+
+interface StatusMeta {
+  label: string;
+  color: string;
+  bg: string;
+  border: string;
+}
+
+const BOOKS: Section[] = [
   {
     block: "En curso y entrada natural",
     books: [
@@ -83,61 +108,56 @@ const BOOKS = [
 
 const STORAGE_KEY = "reading_tracker_state";
 
-const STATUS = {
+const STATUS: Record<StatusKey, StatusMeta> = {
   pending: { label: "Pendiente", color: "#9c8c7a", bg: "transparent", border: "#9c8c7a" },
   reading: { label: "Leyendo", color: "#c8a96e", bg: "rgba(200,169,110,0.12)", border: "#c8a96e" },
   done: { label: "Leído ✓", color: "#5a8a6a", bg: "rgba(90,138,106,0.12)", border: "#5a8a6a" },
 };
 
 export default function ReadingTracker() {
-  const [bookState, setBookState] = useState({});
-  const [filter, setFilter] = useState("all");
+  const [bookState, setBookState] = useState<Record<number, StatusKey>>({});
+  const [filter, setFilter] = useState<StatusKey | "all">("all");
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [expandedBlocks, setExpandedBlocks] = useState(() => {
-    const init = {};
+  const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
     BOOKS.forEach(b => init[b.block] = true);
     return init;
   });
 
-  // Load from persistent storage on mount
+  // Load from localStorage on mount
   useEffect(() => {
-    async function load() {
-      try {
-        const result = await window.storage.get(STORAGE_KEY);
-        if (result && result.value) {
-          setBookState(JSON.parse(result.value));
-        }
-      } catch (e) {
-        // No saved state yet, start fresh
-      } finally {
-        setLoaded(true);
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        setBookState(JSON.parse(raw) as Record<number, StatusKey>);
       }
+    } catch (e) {
+      // No saved state yet, start fresh
+    } finally {
+      setLoaded(true);
     }
-    load();
   }, []);
 
-  // Save to persistent storage whenever bookState changes (after initial load)
+  // Save to localStorage whenever bookState changes (after initial load)
   useEffect(() => {
     if (!loaded) return;
-    async function save() {
-      setSaving(true);
-      try {
-        await window.storage.set(STORAGE_KEY, JSON.stringify(bookState));
-      } catch (e) {
-        console.error("Error saving:", e);
-      } finally {
-        setTimeout(() => setSaving(false), 800);
-      }
+    setSaving(true);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookState));
+    } catch (e) {
+      console.error("Error saving:", e);
+    } finally {
+      const t = setTimeout(() => setSaving(false), 800);
+      return () => clearTimeout(t);
     }
-    save();
   }, [bookState, loaded]);
 
-  const getStatus = (id) => bookState[id] || "pending";
+  const getStatus = (id: number): StatusKey => bookState[id] || "pending";
 
-  const cycleStatus = (id) => {
+  const cycleStatus = (id: number) => {
     const current = getStatus(id);
-    const next = current === "pending" ? "reading" : current === "reading" ? "done" : "pending";
+    const next: StatusKey = current === "pending" ? "reading" : current === "reading" ? "done" : "pending";
     setBookState(prev => ({ ...prev, [id]: next }));
   };
 
@@ -147,9 +167,9 @@ export default function ReadingTracker() {
   const total = allBooks.length;
   const pct = Math.round((doneCount / total) * 100);
 
-  const toggleBlock = (block) => setExpandedBlocks(prev => ({ ...prev, [block]: !prev[block] }));
+  const toggleBlock = (block: string) => setExpandedBlocks(prev => ({ ...prev, [block]: !prev[block] }));
 
-  const filteredBooks = (books) => {
+  const filteredBooks = (books: Book[]): Book[] => {
     if (filter === "all") return books;
     return books.filter(b => getStatus(b.id) === filter);
   };
@@ -241,10 +261,10 @@ export default function ReadingTracker() {
         {/* Filter */}
         <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
           {[
-            { key: "all", label: "Todos" },
-            { key: "reading", label: "Leyendo" },
-            { key: "done", label: "Leídos" },
-            { key: "pending", label: "Pendientes" },
+            { key: "all" as const, label: "Todos" },
+            { key: "reading" as const, label: "Leyendo" },
+            { key: "done" as const, label: "Leídos" },
+            { key: "pending" as const, label: "Pendientes" },
           ].map(f => (
             <button key={f.key} onClick={() => setFilter(f.key)} style={{
               padding: "5px 14px", borderRadius: 20, border: "1px solid",
